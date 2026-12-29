@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Class Announcements
+## Notes: Tells your party or raid about your important spells. First up: mage portals.
+## Author: MCFBrandao
+## Version: @project-version@
+## IconTexture: Interface\Icons\Ability_Warrior_BattleShout
+## X-License: GPL-3.0
+
+ClassAnnouncements.lua

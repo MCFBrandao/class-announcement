@@ -1,9 +1,0 @@
-## Interface: 16001
-## Title: Portal Announcement
-## Notes: Tells your party or raid when you open a mage portal, and where it goes.
-## Author: MCFBrandao
-## Version: @project-version@
-## IconTexture: Interface\Icons\Spell_Arcane_PortalStormWind
-## X-License: GPL-3.0
-
-PortalAnnouncement.lua

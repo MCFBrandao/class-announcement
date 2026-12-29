@@ -1,6 +1,6 @@
 # Packages the addon and publishes it to CurseForge and GitHub Releases when you push a tag like v1.0.0.
 # Needs two things for CurseForge; without them it only makes the GitHub release:
-#   - "## X-Curse-Project-ID: <number>" in PortalAnnouncement.toc
+#   - "## X-Curse-Project-ID: <number>" in ClassAnnouncements.toc
 #   - the repository secret CF_API_KEY, a CurseForge API token
 name: Release
 

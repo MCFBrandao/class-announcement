@@ -20,7 +20,7 @@ function CreateFrame()
 	}
 end
 
-dofile("PortalAnnouncement.lua")
+dofile("ClassAnnouncements.lua")
 assert(registered == "UNIT_SPELLCAST_SUCCEEDED player")
 
 local realPrint = print

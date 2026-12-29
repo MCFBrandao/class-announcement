@@ -1,4 +1,4 @@
-package-as: PortalAnnouncement
+package-as: ClassAnnouncements
 
 manual-changelog:
   filename: CHANGELOG.md

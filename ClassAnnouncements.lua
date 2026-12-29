@@ -1,13 +1,14 @@
--- Tells your party or raid when you open a mage portal, and where it goes.
+-- Tells your party or raid about the important spells you cast.
 
--- Every group portal in WoW Forever, by spell ID.
-local PORTALS = {
-	[10059] = "Stormwind",
-	[11416] = "Ironforge",
-	[11419] = "Darnassus",
-	[11417] = "Orgrimmar",
-	[11418] = "Undercity",
-	[11420] = "Thunder Bluff",
+-- What to say when you finish casting a spell, by spell ID.
+local ANNOUNCEMENTS = {
+	-- Mage: every group portal in WoW Forever
+	[10059] = "Portal to Stormwind is open!",
+	[11416] = "Portal to Ironforge is open!",
+	[11419] = "Portal to Darnassus is open!",
+	[11417] = "Portal to Orgrimmar is open!",
+	[11418] = "Portal to Undercity is open!",
+	[11420] = "Portal to Thunder Bluff is open!",
 }
 
 -- The game hides some values from addons, and even testing a hidden one is an error.
@@ -39,16 +40,16 @@ frame:SetScript("OnEvent", function(_, _, _, _, spellID)
 		return
 	end
 
-	local city = PORTALS[spellID]
-	local channel = city and groupChannel()
+	local message = ANNOUNCEMENTS[spellID]
+	local channel = message and groupChannel()
 	if not channel then
 		return
 	end
 
 	if isChatBlocked() then
-		print("Portal Announcement: the game is blocking addon chat right now, so your group was not told about the portal to " .. city .. ".")
+		print("Class Announcements: the game is blocking addon chat right now, so your group did not see: " .. message)
 		return
 	end
 
-	C_ChatInfo.SendChatMessage("Portal to " .. city .. " is open!", channel)
+	C_ChatInfo.SendChatMessage(message, channel)
 end)
