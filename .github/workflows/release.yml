@@ -1,0 +1,30 @@
+# Packages the addon and publishes it to CurseForge and GitHub Releases when you push a tag like v1.0.0.
+# Needs two things for CurseForge; without them it only makes the GitHub release:
+#   - "## X-Curse-Project-ID: <number>" in PortalAnnouncement.toc
+#   - the repository secret CF_API_KEY, a CurseForge API token
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Test
+        run: sudo apt-get update && sudo apt-get install -y lua5.1 && lua5.1 tests/run.lua
+      - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
