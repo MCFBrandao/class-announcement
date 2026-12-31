@@ -1,13 +1,15 @@
 -- Tells your party or raid about the important spells you cast.
 
-local ADDON_NAME = "Class Announcements"
+local ADDON_NAME, ns = ...
 
--- The switches on the options screen, by class. Each key is also its name in the saved settings.
-local OPTIONS = {
+ns.TITLE = "Class Announcements"
+
+-- The switches in the options window, by class, with an example of what each one says. Each key is also its name in the saved settings.
+ns.OPTIONS = {
 	{
 		class = "Mage",
-		{ key = "magePortals", name = "Portals", tooltip = "Tell your group where your portal goes when you open one." },
-		{ key = "magePolymorph", name = "Polymorph", tooltip = "Tell your group who you cast Polymorph on." },
+		{ key = "magePortals", name = "Portals", example = "Portal to Stormwind is open!" },
+		{ key = "magePolymorph", name = "Polymorph", example = "Polymorph cast on Defias Pillager!" },
 	},
 }
 
@@ -39,11 +41,11 @@ local function isHidden(value)
 end
 
 -- The saved settings replace this table when the addon loads.
-local settings = {}
+ns.settings = {}
 
 -- Everything is announced unless it was turned off.
 local function isEnabled(announcement)
-	return settings[announcement.option] ~= false
+	return ns.settings[announcement.option] ~= false
 end
 
 local function groupChannel()
@@ -99,31 +101,6 @@ local function messageFor(castGUID, spellID)
 	return targetName and announcement.onTarget:format(targetName) or announcement.noName
 end
 
--- Adds the options screen to the game's own settings, under Options > AddOns.
-local function createOptionsScreen()
-	local category, layout = Settings.RegisterVerticalLayoutCategory(ADDON_NAME)
-	for _, group in ipairs(OPTIONS) do
-		layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(group.class))
-		for _, option in ipairs(group) do
-			-- The game writes each change straight into the settings table.
-			local setting = Settings.RegisterAddOnSetting(category, "ClassAnnouncements_" .. option.key, option.key,
-				settings, Settings.VarType.Boolean, option.name, true)
-			Settings.CreateCheckbox(category, setting, option.tooltip)
-		end
-	end
-	Settings.RegisterAddOnCategory(category)
-
-	SLASH_CLASSANNOUNCEMENTS1 = "/classannouncements"
-	SlashCmdList.CLASSANNOUNCEMENTS = function()
-		-- The game doesn't let addons open the settings during combat.
-		if InCombatLockdown() then
-			print(ADDON_NAME .. ": the options can't be opened during combat.")
-			return
-		end
-		Settings.OpenToCategory(category:GetID())
-	end
-end
-
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 -- Only the player's own casts: the game hides which spell other players cast.
@@ -131,11 +108,11 @@ frame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 frame:SetScript("OnEvent", function(self, event, unitOrAddon, ...)
 	if event == "ADDON_LOADED" then
-		if unitOrAddon == "ClassAnnouncements" then
+		if unitOrAddon == ADDON_NAME then
 			self:UnregisterEvent("ADDON_LOADED")
 			ClassAnnouncementsDB = ClassAnnouncementsDB or {}
-			settings = ClassAnnouncementsDB
-			createOptionsScreen()
+			ns.settings = ClassAnnouncementsDB
+			ns.RegisterOptions()
 		end
 		return
 	end
@@ -157,7 +134,7 @@ frame:SetScript("OnEvent", function(self, event, unitOrAddon, ...)
 	end
 
 	if isChatBlocked() then
-		print(ADDON_NAME .. ": the game is blocking addon chat right now, so your group did not see: " .. message)
+		print(ns.TITLE .. ": the game is blocking addon chat right now, so your group did not see: " .. message)
 		return
 	end
 

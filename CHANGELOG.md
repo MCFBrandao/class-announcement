@@ -1,3 +1,9 @@
+## 1.3.0
+
+- New look: the options now have their own window, styled to match EllesmereUI. It uses the font your game text is set to, and your EllesmereUI accent color if you have that addon.
+- `/classannouncements` now also works during combat.
+- New: a button that turns every announcement back on.
+
 ## 1.2.0
 
 - New: an options screen, where you can turn portals and Polymorph announcements on or off. Find it in the game menu under Options > AddOns > Class Announcements, or type `/classannouncements`. Everything starts turned on.

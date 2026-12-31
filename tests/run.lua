@@ -1,7 +1,6 @@
 -- Runs the addon against a stand-in for the game's API: lua5.1 tests/run.lua
 local SECRET = {}
-local state, sent, printed, onEvent
-local registered = {}
+local state, sent, printed
 
 LE_PARTY_CATEGORY_INSTANCE = 2
 function issecretvalue(value) return value == SECRET end
@@ -14,59 +13,51 @@ C_ChatInfo = {
 	InChatMessagingLockdown = function() return state.blocked or false end,
 	SendChatMessage = function(text, channel) sent[#sent + 1] = channel .. ": " .. text end,
 }
-function CreateFrame()
-	return {
-		RegisterEvent = function(_, event) registered[event] = true end,
-		UnregisterEvent = function(_, event) registered[event] = nil end,
-		RegisterUnitEvent = function(_, event, unit) registered[event] = unit end,
-		SetScript = function(_, _, handler) onEvent = handler end,
-	}
-end
+local frames = dofile("tests/frames.lua")
 
--- Stands in for the game's settings screen, with the behavior of Blizzard_Settings_Shared.
-local screen, controls, shown, opened = {}, {}, false, nil
-function CreateSettingsListSectionHeaderInitializer(name) return "# " .. name end
+-- Stands in for the game's settings screen and font.
+local optionsPanel, settingsHidden
 Settings = {
-	VarType = { Boolean = "boolean" },
-	RegisterVerticalLayoutCategory = function(name)
-		assert(name == "Class Announcements")
-		return { GetID = function() return 7 end }, { AddInitializer = function(_, item) screen[#screen + 1] = item end }
+	RegisterCanvasLayoutCategory = function(panel, name)
+		assert(name == "Class Announcements" and not panel:IsShown())
+		return panel
 	end,
-	RegisterAddOnSetting = function(_, variable, key, tbl, varType, name, default)
-		assert(not controls[key] and variable == "ClassAnnouncements_" .. key and varType == type(default))
-		if tbl[key] == nil then tbl[key] = default end
-		controls[key] = { name = name, set = function(value) tbl[key] = value end }
-		return controls[key]
-	end,
-	CreateCheckbox = function(_, setting, tooltip)
-		assert(type(tooltip) == "string")
-		screen[#screen + 1] = setting.name
-	end,
-	RegisterAddOnCategory = function() shown = true end,
-	OpenToCategory = function(id) opened = id end,
+	RegisterAddOnCategory = function(panel) optionsPanel = panel end,
 }
+SettingsPanel = {}
+function HideUIPanel(panel) settingsHidden = panel == SettingsPanel end
 SlashCmdList = {}
 local inCombat = false
 function InCombatLockdown() return inCombat end
+local currentFont = "Fonts\\FRIZQT__.TTF"
+GameFontNormal = { GetFont = function() return currentFont, 12, "" end }
 
-dofile("ClassAnnouncements.lua")
-onEvent({}, "ADDON_LOADED", "SomeOtherAddon")
-assert(not shown and registered.ADDON_LOADED, "waits for its own saved settings")
+local ns = {}
+for _, file in ipairs({ "ClassAnnouncements.lua", "Options.lua" }) do
+	assert(loadfile(file))("ClassAnnouncements", ns)
+end
+local eventFrame
+for _, object in ipairs(frames.all) do
+	if object.events then eventFrame = object end
+end
+local registered = eventFrame.events
+local function onEvent(...) eventFrame.scripts.OnEvent(eventFrame, ...) end
+
+onEvent("ADDON_LOADED", "SomeOtherAddon")
+assert(not optionsPanel and registered.ADDON_LOADED, "waits for its own saved settings")
 ClassAnnouncementsDB = { magePolymorph = false } -- saved in an earlier session
-onEvent(CreateFrame(), "ADDON_LOADED", "ClassAnnouncements")
-assert(shown and not registered.ADDON_LOADED)
-assert(table.concat(screen, ", ") == "# Mage, Portals, Polymorph")
-assert(ClassAnnouncementsDB.magePortals == true and ClassAnnouncementsDB.magePolymorph == false)
+onEvent("ADDON_LOADED", "ClassAnnouncements")
+assert(optionsPanel and not registered.ADDON_LOADED)
 assert(registered.UNIT_SPELLCAST_SENT == "player" and registered.UNIT_SPELLCAST_SUCCEEDED == "player")
 
 local realPrint = print
 local function start(spellID, target, castGUID)
-	onEvent({}, "UNIT_SPELLCAST_SENT", "player", target, castGUID or "Cast-1", spellID)
+	onEvent("UNIT_SPELLCAST_SENT", "player", target, castGUID or "Cast-1", spellID)
 end
 local function cast(spellID, group, castGUID)
 	state, sent, printed = group, {}, 0
 	print = function() printed = printed + 1 end
-	onEvent({}, "UNIT_SPELLCAST_SUCCEEDED", "player", castGUID or "Cast-1", spellID)
+	onEvent("UNIT_SPELLCAST_SUCCEEDED", "player", castGUID or "Cast-1", spellID)
 	print = realPrint
 end
 local count = 0
@@ -75,13 +66,26 @@ local function expect(name, message, notices)
 	count = count + 1
 end
 
+-- The options window.
+assert(not ClassAnnouncementsOptions, "the window is only made when it is opened")
+inCombat = true
+SlashCmdList.CLASSANNOUNCEMENTS("")
+inCombat = false
+assert(SLASH_CLASSANNOUNCEMENTS1 == "/classannouncements" and ClassAnnouncementsOptions:IsShown(), "slash command")
+assert(UISpecialFrames[1] == "ClassAnnouncementsOptions", "Escape closes the window")
+local portals, polymorph = frames.withText("Portals"), frames.withText("Polymorph")
+local function looksOn(row) return row.knob.points[1][1] == "RIGHT" end
+assert(looksOn(portals) and not looksOn(polymorph), "the window shows the saved choices")
+
 start(118, "First")
 cast(118, { party = true })
 expect("saved choice is kept", nil)
-controls.magePolymorph.set(true)
+polymorph:Click()
+assert(looksOn(polymorph) and ClassAnnouncementsDB.magePolymorph == true)
 cast(118, { party = true })
 expect("a silenced cast's target is forgotten", "PARTY: Polymorph cast!")
-controls.magePortals.set(false)
+portals:Click()
+assert(not looksOn(portals) and ClassAnnouncementsDB.magePortals == false)
 cast(10059, { party = true })
 expect("portals off", nil)
 cast(10059, { party = true, blocked = true })
@@ -89,15 +93,16 @@ expect("portals off, chat blocked", nil)
 start(118, "First")
 cast(118, { party = true })
 expect("portals off leaves polymorph on", "PARTY: Polymorph cast on First!")
-controls.magePortals.set(true)
+frames.withText("Restore defaults"):Click()
+assert(looksOn(portals) and looksOn(polymorph) and ClassAnnouncementsDB.magePortals == true, "restore defaults")
 
-SlashCmdList.CLASSANNOUNCEMENTS("")
-assert(SLASH_CLASSANNOUNCEMENTS1 == "/classannouncements" and opened == 7, "slash command")
-opened, inCombat, printed = nil, true, 0
-print = function() printed = printed + 1 end
-SlashCmdList.CLASSANNOUNCEMENTS("")
-print = realPrint
-assert(opened == nil and printed == 1, "slash command in combat")
+-- It follows the game's font and EllesmereUI's accent color, also when they change.
+assert(portals.name.font == currentFont and portals.track.color[1] == 0.86, "looks right without EllesmereUI")
+ClassAnnouncementsOptions:Hide()
+currentFont, EllesmereUI = "Naowh.ttf", { ELLESMERE_GREEN = { r = 0.1, g = 0.8, b = 0.6 } }
+frames.withText("Open Class Announcements"):Click()
+assert(ClassAnnouncementsOptions:IsShown() and settingsHidden, "the button in the game's settings")
+assert(portals.name.font == "Naowh.ttf" and portals.track.color[1] == 0.1, "font and accent color")
 
 for spellID, city in pairs({
 	[10059] = "Stormwind", [11416] = "Ironforge", [11419] = "Darnassus",
