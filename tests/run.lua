@@ -1,6 +1,7 @@
 -- Runs the addon against a stand-in for the game's API: lua5.1 tests/run.lua
 local SECRET = {}
-local state, sent, printed, onEvent, registered
+local state, sent, printed, onEvent
+local registered = {}
 
 LE_PARTY_CATEGORY_INSTANCE = 2
 function issecretvalue(value) return value == SECRET end
@@ -15,19 +16,22 @@ C_ChatInfo = {
 }
 function CreateFrame()
 	return {
-		RegisterUnitEvent = function(_, event, unit) registered = event .. " " .. unit end,
+		RegisterUnitEvent = function(_, event, unit) registered[event] = unit end,
 		SetScript = function(_, _, handler) onEvent = handler end,
 	}
 end
 
 dofile("ClassAnnouncements.lua")
-assert(registered == "UNIT_SPELLCAST_SUCCEEDED player")
+assert(registered.UNIT_SPELLCAST_SENT == "player" and registered.UNIT_SPELLCAST_SUCCEEDED == "player")
 
 local realPrint = print
-local function cast(spellID, group)
+local function start(spellID, target, castGUID)
+	onEvent({}, "UNIT_SPELLCAST_SENT", "player", target, castGUID or "Cast-1", spellID)
+end
+local function cast(spellID, group, castGUID)
 	state, sent, printed = group, {}, 0
 	print = function() printed = printed + 1 end
-	onEvent({}, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", spellID)
+	onEvent({}, "UNIT_SPELLCAST_SUCCEEDED", "player", castGUID or "Cast-1", spellID)
 	print = realPrint
 end
 local count = 0
@@ -57,5 +61,38 @@ cast(10059, { party = true, blocked = true })
 expect("chat blocked", nil, 1)
 cast(10059, { party = true, blocked = SECRET })
 expect("chat block hidden", nil, 1)
+
+for _, spellID in ipairs({ 118, 12824, 12825, 12826, 28270, 28271, 28272 }) do
+	start(spellID, "Defias Pillager")
+	cast(spellID, { party = true })
+	expect("polymorph " .. spellID, "PARTY: Polymorph cast on Defias Pillager!")
+end
+cast(118, { party = true })
+expect("an old target is not reused", "PARTY: Polymorph cast!")
+start(118, SECRET)
+cast(118, { party = true })
+expect("hidden target name", "PARTY: Polymorph cast!")
+start(118, "")
+cast(118, { party = true })
+expect("empty target name", "PARTY: Polymorph cast!")
+start(118, "First", "Cast-1")
+start(118, "Second", "Cast-2")
+cast(118, { raid = true }, "Cast-1")
+expect("queued cast keeps the first target", "RAID: Polymorph cast on First!")
+cast(118, { raid = true }, "Cast-2")
+expect("queued cast has its own target", "RAID: Polymorph cast on Second!")
+start(SECRET, "First")
+start(118, "First", SECRET)
+cast(118, { party = true }, SECRET)
+expect("hidden cast ID", "PARTY: Polymorph cast!")
+start(118, "First")
+cast(118, {})
+expect("polymorph solo stays silent", nil)
+start(118, "First")
+cast(118, { party = true, blocked = true })
+expect("polymorph chat blocked", nil, 1)
+start(10059, "")
+cast(10059, { party = true })
+expect("portal with a start event", "PARTY: Portal to Stormwind is open!")
 
 print(count .. " checks passed")
