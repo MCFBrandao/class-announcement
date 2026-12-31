@@ -6,7 +6,9 @@ A small World of Warcraft: Forever addon that tells your party or raid about the
 >
 > Polymorph cast on Defias Pillager!
 
-There is nothing to set up. It posts to raid chat in a raid, party chat in a party, and instance chat in a group made by the group finder. It says nothing when you are alone.
+Everything is on from the start. To turn an announcement off, open Options > AddOns > Class Announcements from the game menu, or type `/classannouncements`. Your choices apply to all characters on your account.
+
+It posts to raid chat in a raid, party chat in a party, and instance chat in a group made by the group finder. It says nothing when you are alone.
 
 ## What it announces
 
@@ -14,7 +16,7 @@ There is nothing to set up. It posts to raid chat in a raid, party chat in a par
 | --- | --- |
 | Mage | Portals to Stormwind, Ironforge, Darnassus, Orgrimmar, Undercity and Thunder Bluff; Polymorph (every rank, plus Cow, Pig and Turtle) and its target |
 
-To add a spell, put its ID and message in `ANNOUNCEMENTS` at the top of `ClassAnnouncements.lua`.
+To add a spell, put its ID, message and option in `ANNOUNCEMENTS` at the top of `ClassAnnouncements.lua`. A new option goes in `OPTIONS` just above it, and then appears on the options screen.
 
 ## Limits set by the game
 

@@ -16,12 +16,47 @@ C_ChatInfo = {
 }
 function CreateFrame()
 	return {
+		RegisterEvent = function(_, event) registered[event] = true end,
+		UnregisterEvent = function(_, event) registered[event] = nil end,
 		RegisterUnitEvent = function(_, event, unit) registered[event] = unit end,
 		SetScript = function(_, _, handler) onEvent = handler end,
 	}
 end
 
+-- Stands in for the game's settings screen, with the behavior of Blizzard_Settings_Shared.
+local screen, controls, shown, opened = {}, {}, false, nil
+function CreateSettingsListSectionHeaderInitializer(name) return "# " .. name end
+Settings = {
+	VarType = { Boolean = "boolean" },
+	RegisterVerticalLayoutCategory = function(name)
+		assert(name == "Class Announcements")
+		return { GetID = function() return 7 end }, { AddInitializer = function(_, item) screen[#screen + 1] = item end }
+	end,
+	RegisterAddOnSetting = function(_, variable, key, tbl, varType, name, default)
+		assert(not controls[key] and variable == "ClassAnnouncements_" .. key and varType == type(default))
+		if tbl[key] == nil then tbl[key] = default end
+		controls[key] = { name = name, set = function(value) tbl[key] = value end }
+		return controls[key]
+	end,
+	CreateCheckbox = function(_, setting, tooltip)
+		assert(type(tooltip) == "string")
+		screen[#screen + 1] = setting.name
+	end,
+	RegisterAddOnCategory = function() shown = true end,
+	OpenToCategory = function(id) opened = id end,
+}
+SlashCmdList = {}
+local inCombat = false
+function InCombatLockdown() return inCombat end
+
 dofile("ClassAnnouncements.lua")
+onEvent({}, "ADDON_LOADED", "SomeOtherAddon")
+assert(not shown and registered.ADDON_LOADED, "waits for its own saved settings")
+ClassAnnouncementsDB = { magePolymorph = false } -- saved in an earlier session
+onEvent(CreateFrame(), "ADDON_LOADED", "ClassAnnouncements")
+assert(shown and not registered.ADDON_LOADED)
+assert(table.concat(screen, ", ") == "# Mage, Portals, Polymorph")
+assert(ClassAnnouncementsDB.magePortals == true and ClassAnnouncementsDB.magePolymorph == false)
 assert(registered.UNIT_SPELLCAST_SENT == "player" and registered.UNIT_SPELLCAST_SUCCEEDED == "player")
 
 local realPrint = print
@@ -39,6 +74,30 @@ local function expect(name, message, notices)
 	assert(sent[1] == message and #sent == (message and 1 or 0) and printed == (notices or 0), name)
 	count = count + 1
 end
+
+start(118, "First")
+cast(118, { party = true })
+expect("saved choice is kept", nil)
+controls.magePolymorph.set(true)
+cast(118, { party = true })
+expect("a silenced cast's target is forgotten", "PARTY: Polymorph cast!")
+controls.magePortals.set(false)
+cast(10059, { party = true })
+expect("portals off", nil)
+cast(10059, { party = true, blocked = true })
+expect("portals off, chat blocked", nil)
+start(118, "First")
+cast(118, { party = true })
+expect("portals off leaves polymorph on", "PARTY: Polymorph cast on First!")
+controls.magePortals.set(true)
+
+SlashCmdList.CLASSANNOUNCEMENTS("")
+assert(SLASH_CLASSANNOUNCEMENTS1 == "/classannouncements" and opened == 7, "slash command")
+opened, inCombat, printed = nil, true, 0
+print = function() printed = printed + 1 end
+SlashCmdList.CLASSANNOUNCEMENTS("")
+print = realPrint
+assert(opened == nil and printed == 1, "slash command in combat")
 
 for spellID, city in pairs({
 	[10059] = "Stormwind", [11416] = "Ironforge", [11419] = "Darnassus",

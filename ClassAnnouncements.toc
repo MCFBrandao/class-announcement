@@ -3,6 +3,7 @@
 ## Notes: Tells your party or raid about your important spells. First up: mage portals and Polymorph.
 ## Author: MCFBrandao
 ## Version: @project-version@
+## SavedVariables: ClassAnnouncementsDB
 ## IconTexture: Interface\Icons\Ability_Warrior_BattleShout
 ## X-License: GPL-3.0
 ## X-Curse-Project-ID: 1917406
