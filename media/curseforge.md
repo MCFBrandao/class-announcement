@@ -17,7 +17,9 @@ When you finish casting one of these spells, it posts one line in chat:
 
 **Polymorph cast on Defias Pillager!**
 
-There is nothing to set up. It posts to raid chat in a raid, party chat in a party, and instance chat in a group made by the group finder. It says nothing when you are alone.
+Everything is on from the start. To turn an announcement off, open Options > AddOns > Class Announcements from the game menu, or type **/classannouncements**. Your choices apply to all characters on your account.
+
+It posts to raid chat in a raid, party chat in a party, and instance chat in a group made by the group finder. It says nothing when you are alone.
 
 **What it announces**
 
