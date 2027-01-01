@@ -4,36 +4,99 @@ local ADDON_NAME, ns = ...
 
 ns.TITLE = "Class Announcements"
 
--- The switches in the options window, by class, with an example of what each one says. Each key is also its name in the saved settings.
+-- Every announcement, by class, in the order of the options window.
+--   key      its name in the saved settings
+--   message  what it says: {target} is who the spell was cast on, {city} is where a portal goes
+--   unnamed  what it says instead when the game hides the target's name
+--   sample   stand-ins for the preview in the options window
+--   spells   its spell IDs, or for portals the city of each spell ID
+--   atStart  announce when the cast starts, not when it finishes
+--   useTarget  the cast itself doesn't name its target, so take the player's current target
 ns.OPTIONS = {
 	{
 		class = "Mage",
-		{ key = "magePortals", name = "Portals", example = "Portal to Stormwind is open!" },
-		{ key = "magePolymorph", name = "Polymorph", example = "Polymorph cast on Defias Pillager!" },
+		{
+			key = "magePortals", name = "Portals",
+			message = "Portal to {city} is open!", sample = { city = "Stormwind" },
+			cities = {
+				[10059] = "Stormwind", [11416] = "Ironforge", [11419] = "Darnassus",
+				[11417] = "Orgrimmar", [11418] = "Undercity", [11420] = "Thunder Bluff",
+			},
+		},
+		{
+			key = "magePolymorph", name = "Polymorph",
+			message = "Polymorph cast on {target}!", unnamed = "Polymorph cast!", sample = { target = "Defias Pillager" },
+			spells = { 118, 12824, 12825, 12826, 28270, 28271, 28272 }, -- Ranks 1 to 4, Cow, Turtle, Pig
+		},
+	},
+	{
+		class = "Warlock",
+		{
+			key = "warlockSummon", name = "Ritual of Summoning", useTarget = true,
+			message = "Summoning {target}! Please help click the portal.", unnamed = "Summoning! Please help click the portal.",
+			sample = { target = "Jaina" },
+			spells = { 698 },
+		},
+		{
+			key = "warlockSoulstone", name = "Soulstone",
+			message = "Soulstone is on {target}!", unnamed = "Soulstone used!", sample = { target = "Jaina" },
+			spells = { 20707, 20762, 20763, 20764, 20765 }, -- Using a Minor, Lesser, normal, Greater or Major Soulstone
+		},
+	},
+	{
+		class = "Priest",
+		{
+			key = "priestResurrection", name = "Resurrection", atStart = true,
+			message = "Resurrecting {target}!", unnamed = "Casting Resurrection!", sample = { target = "Jaina" },
+			spells = { 2006, 2010, 10880, 10881, 20770 },
+		},
+	},
+	{
+		class = "Paladin",
+		{
+			key = "paladinRedemption", name = "Redemption", atStart = true,
+			message = "Resurrecting {target}!", unnamed = "Casting Redemption!", sample = { target = "Jaina" },
+			spells = { 7328, 10322, 10324, 20772, 20773 },
+		},
+	},
+	{
+		class = "Shaman",
+		{
+			key = "shamanAncestralSpirit", name = "Ancestral Spirit", atStart = true,
+			message = "Resurrecting {target}!", unnamed = "Casting Ancestral Spirit!", sample = { target = "Jaina" },
+			spells = { 2008, 20609, 20610, 20776, 20777 },
+		},
+	},
+	{
+		class = "Druid",
+		{
+			key = "druidRevive", name = "Revive", atStart = true,
+			message = "Resurrecting {target}!", unnamed = "Casting Revive!", sample = { target = "Jaina" },
+			spells = { 437138, 1237948, 1237949, 1237950, 1237951 },
+		},
+		{
+			key = "druidRebirth", name = "Rebirth", atStart = true,
+			message = "Rebirth on {target}!", unnamed = "Casting Rebirth!", sample = { target = "Jaina" },
+			spells = { 20484, 20739, 20742, 20747, 20748 },
+		},
 	},
 }
 
-local POLYMORPH = { option = "magePolymorph", onTarget = "Polymorph cast on %s!", noName = "Polymorph cast!" }
+-- The option of each spell ID, and the city of each portal.
+local OPTION_BY_SPELL, CITY_BY_SPELL = {}, {}
+for _, group in ipairs(ns.OPTIONS) do
+	for _, option in ipairs(group) do
+		for _, spellID in ipairs(option.spells or {}) do
+			OPTION_BY_SPELL[spellID] = option
+		end
+		for spellID, city in pairs(option.cities or {}) do
+			OPTION_BY_SPELL[spellID], CITY_BY_SPELL[spellID] = option, city
+		end
+	end
+end
 
--- What to say when you finish casting a spell, by spell ID, and the option that turns it off.
--- Use onTarget and noName, like POLYMORPH, for a spell whose target should be named.
-local ANNOUNCEMENTS = {
-	-- Mage: every group portal in WoW Forever
-	[10059] = { option = "magePortals", message = "Portal to Stormwind is open!" },
-	[11416] = { option = "magePortals", message = "Portal to Ironforge is open!" },
-	[11419] = { option = "magePortals", message = "Portal to Darnassus is open!" },
-	[11417] = { option = "magePortals", message = "Portal to Orgrimmar is open!" },
-	[11418] = { option = "magePortals", message = "Portal to Undercity is open!" },
-	[11420] = { option = "magePortals", message = "Portal to Thunder Bluff is open!" },
-	-- Mage: every rank of Polymorph and its other forms
-	[118] = POLYMORPH, -- Rank 1
-	[12824] = POLYMORPH, -- Rank 2
-	[12825] = POLYMORPH, -- Rank 3
-	[12826] = POLYMORPH, -- Rank 4
-	[28270] = POLYMORPH, -- Cow
-	[28271] = POLYMORPH, -- Turtle
-	[28272] = POLYMORPH, -- Pig
-}
+-- The most bytes the game allows in one chat message.
+local MAX_MESSAGE = 255
 
 -- The game hides some values from addons, and even testing a hidden one is an error.
 local function isHidden(value)
@@ -44,12 +107,55 @@ end
 ns.settings = {}
 
 -- Everything is announced unless it was turned off.
-local function isEnabled(announcement)
-	return ns.settings[announcement.option] ~= false
+function ns.IsOn(option)
+	return ns.settings[option.key] ~= false
+end
+
+-- The player's own text for an announcement, if they wrote one.
+function ns.CustomMessage(option)
+	return ns.settings.messages and ns.settings.messages[option.key]
+end
+
+function ns.SetCustomMessage(option, text)
+	if not text:find("%S") or text == option.message then
+		text = nil
+	end
+	ns.settings.messages = ns.settings.messages or {}
+	ns.settings.messages[option.key] = text
+end
+
+-- The announcement as the group sees it. Leave out values.target when the name is not known.
+function ns.BuildMessage(option, values)
+	local text = ns.CustomMessage(option)
+	if not text then
+		text = (option.unnamed and not values.target) and option.unnamed or option.message
+	end
+	text = text:gsub("{(%a+)}", function(word)
+		word = word:lower()
+		return values[word] or (word == "target" and option.unnamed and "my target") or nil
+	end)
+	if #text > MAX_MESSAGE then
+		-- Don't leave half of an accented letter at the end.
+		text = text:sub(1, MAX_MESSAGE + 1):gsub("[^\128-\191][\128-\191]*$", "")
+	end
+	return text
+end
+
+-- "party" or "raid" limits announcements to that kind of group.
+local function isWantedHere()
+	local where = ns.settings.where
+	if where == "party" then
+		return not IsInRaid()
+	elseif where == "raid" then
+		return IsInRaid()
+	end
+	return true
 end
 
 local function groupChannel()
-	if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+	if not isWantedHere() then
+		return
+	elseif IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
 		return "INSTANCE_CHAT"
 	elseif IsInRaid() then
 		return "RAID"
@@ -72,39 +178,52 @@ local function rememberTarget(targetName, castGUID, spellID)
 	if isHidden(spellID) or isHidden(castGUID) then
 		return
 	end
-	local announcement = ANNOUNCEMENTS[spellID]
-	if not announcement or not announcement.onTarget then
+	local option = OPTION_BY_SPELL[spellID]
+	if not option or not option.unnamed then
 		return
 	end
+	if option.useTarget then
+		targetName = UnitName("target")
+	end
 	-- The game can hide the names of enemies, and a hidden name can't be sent to chat.
-	if not isHidden(targetName) and targetName and targetName ~= "" then
+	if not isHidden(targetName) and targetName and targetName ~= "" and targetName ~= UNKNOWNOBJECT then
 		targetNames[castGUID] = targetName
 	end
 end
 
-local function messageFor(castGUID, spellID)
-	local announcement = ANNOUNCEMENTS[spellID]
-	if not announcement then
+local function takeTarget(castGUID)
+	if isHidden(castGUID) then
+		return
+	end
+	local targetName = targetNames[castGUID]
+	targetNames[castGUID] = nil
+	return targetName
+end
+
+local function announce(atStart, castGUID, spellID)
+	local option = not isHidden(spellID) and OPTION_BY_SPELL[spellID]
+	if not option or (option.atStart or false) ~= atStart then
+		return
+	end
+	local targetName = takeTarget(castGUID)
+	local channel = ns.IsOn(option) and groupChannel()
+	if not channel then
 		return
 	end
 
-	local targetName
-	if not isHidden(castGUID) then
-		targetName = targetNames[castGUID]
-		targetNames[castGUID] = nil
-	end
-	if not isEnabled(announcement) then
+	local message = ns.BuildMessage(option, { target = targetName, city = CITY_BY_SPELL[spellID] })
+	if isChatBlocked() then
+		print(ns.TITLE .. ": the game is blocking addon chat right now, so your group did not see: " .. message)
 		return
-	elseif announcement.message then
-		return announcement.message
 	end
-	return targetName and announcement.onTarget:format(targetName) or announcement.noName
+	C_ChatInfo.SendChatMessage(message, channel)
 end
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 -- Only the player's own casts: the game hides which spell other players cast.
 frame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
+frame:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
 frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 frame:SetScript("OnEvent", function(self, event, unitOrAddon, ...)
 	if event == "ADDON_LOADED" then
@@ -114,29 +233,9 @@ frame:SetScript("OnEvent", function(self, event, unitOrAddon, ...)
 			ns.settings = ClassAnnouncementsDB
 			ns.RegisterOptions()
 		end
-		return
-	end
-
-	if event == "UNIT_SPELLCAST_SENT" then
+	elseif event == "UNIT_SPELLCAST_SENT" then
 		rememberTarget(...)
-		return
+	else
+		announce(event == "UNIT_SPELLCAST_START", ...)
 	end
-
-	local castGUID, spellID = ...
-	if isHidden(spellID) then
-		return
-	end
-
-	local message = messageFor(castGUID, spellID)
-	local channel = message and groupChannel()
-	if not channel then
-		return
-	end
-
-	if isChatBlocked() then
-		print(ns.TITLE .. ": the game is blocking addon chat right now, so your group did not see: " .. message)
-		return
-	end
-
-	C_ChatInfo.SendChatMessage(message, channel)
 end)

@@ -12,7 +12,8 @@ local function create(kind, name, parent, template)
 end
 
 for _, name in ipairs({ "SetFrameStrata", "SetToplevel", "SetClampedToScreen", "EnableMouse", "SetMovable",
-	"RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetJustifyH" }) do
+	"RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetJustifyH", "SetWordWrap",
+	"SetAutoFocus", "SetMaxBytes", "SetTextInsets", "SetCursorPosition" }) do
 	methods[name] = function() end
 end
 function methods:CreateTexture(name, layer) local t = create("Texture", name, self); t.layer = layer; return t end
@@ -32,12 +33,17 @@ function methods:SetGradient(orientation, from, to) self.gradient = { orientatio
 function methods:SetTexture(path) self.texture = path end
 function methods:SetFont(path, size, flags) assert(path and size and flags); self.font, self.fontSize = path, size end
 function methods:SetText(text) assert(self.font or self.template); self.text = text end
+function methods:GetText() return self.text end
+function methods:ClearFocus() self.scripts.OnEditFocusLost(self) end
 function methods:SetTextColor(r, g, b, a) self.color = { r, g, b, a } end
 function methods:SetScript(event, handler) self.scripts[event] = handler end
 function methods:IsShown() return self.shown end
 function methods:Show() if not self.shown then self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end end
 function methods:Hide() self.shown = false end
 function methods:SetShown(shown) if shown then self:Show() else self:Hide() end end
+-- What a player does in a text box: type over what is there, then press Enter.
+function methods:Type(text) self.text = text; self.scripts.OnTextChanged(self, true) end
+function methods:Enter() self.scripts.OnEnterPressed(self) end
 function methods:Click() self.scripts.OnClick(self) end
 -- Events, for the addon's own frame.
 function methods:RegisterEvent(event) self.events = self.events or {}; self.events[event] = true end

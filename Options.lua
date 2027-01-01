@@ -5,7 +5,7 @@ local ADDON_NAME, ns = ...
 
 local WIDTH, HEIGHT = 820, 460
 local SIDEBAR_WIDTH, HEADER_HEIGHT, FOOTER_HEIGHT = 200, 112, 60
-local PADDING, NAV_HEIGHT, SECTION_HEIGHT, ROW_HEIGHT = 32, 40, 40, 58
+local PADDING, NAV_HEIGHT, SECTION_HEIGHT, ROW_HEIGHT, CHOICE_HEIGHT = 32, 40, 40, 98, 58
 local TEXTURES = "Interface\\AddOns\\" .. ADDON_NAME .. "\\textures\\"
 
 local BRONZE = { r = 0.86, g = 0.65, b = 0.50 }
@@ -31,6 +31,7 @@ end
 
 local window
 local texts, accentPainters, rows, pages, navButtons = {}, {}, {}, {}, {}
+local shownPage
 
 local function addText(parent, size, alpha)
 	local text = parent:CreateFontString(nil, "OVERLAY")
@@ -79,12 +80,8 @@ local function addAccentLine(left, right, y, alpha)
 	end)
 end
 
-local function isOn(option)
-	return ns.settings[option.key] ~= false
-end
-
 local function paintRow(row)
-	local on, color = isOn(row.option), accentColor()
+	local on, color = ns.IsOn(row.option), accentColor()
 	row.knob:ClearAllPoints()
 	if on then
 		row.track:SetVertexColor(color.r, color.g, color.b, 0.75)
@@ -96,25 +93,74 @@ local function paintRow(row)
 		row.knob:SetVertexColor(1, 1, 1, 0.5)
 	end
 	row.name:SetTextColor(1, 1, 1, on and 1 or 0.5)
-	row.example:SetTextColor(1, 1, 1, on and 0.5 or 0.25)
+	row.editor:SetTextColor(1, 1, 1, on and 0.85 or 0.4)
+	row.preview:SetTextColor(1, 1, 1, on and 0.5 or 0.25)
+	row.preview:SetText("Your group sees: " .. ns.BuildMessage(row.option, row.option.sample))
 end
 
-local function addRow(page, option, index)
+-- Puts the saved text, or the original one, in the row's text box.
+local function loadMessage(row)
+	row.editor:SetText(ns.CustomMessage(row.option) or row.option.message)
+	row.editor:SetCursorPosition(0)
+end
+
+-- Where the player writes their own message. It saves while they type.
+local function addEditor(row)
+	local editor = CreateFrame("EditBox", nil, row)
+	editor:SetSize(WIDTH - SIDEBAR_WIDTH - PADDING * 2 - 96, 26)
+	editor:SetPoint("TOPLEFT", row, "TOPLEFT", 16, -36)
+	editor:SetFont(gameFont(), 12, "")
+	texts[editor] = 12
+	editor:SetAutoFocus(false)
+	editor:SetMaxBytes(201) -- leaves room for a long name in the game's 255
+	editor:SetTextInsets(8, 8, 0, 0)
+	addColor(editor, "BACKGROUND", 0, 0, 0, 0.3):SetAllPoints(editor)
+	local border = addBorder(editor, 0.15)
+	local function paintBorder(alpha)
+		for _, line in ipairs(border) do
+			line:SetColorTexture(1, 1, 1, alpha)
+		end
+	end
+	editor:SetScript("OnTextChanged", function(self, byPlayer)
+		if byPlayer then
+			ns.SetCustomMessage(row.option, self:GetText())
+			paintRow(row)
+		end
+	end)
+	editor:SetScript("OnEnterPressed", editor.ClearFocus)
+	editor:SetScript("OnEscapePressed", editor.ClearFocus)
+	editor:SetScript("OnEditFocusGained", function() paintBorder(0.4) end)
+	editor:SetScript("OnEditFocusLost", function()
+		paintBorder(0.15)
+		loadMessage(row) -- an emptied box goes back to the original message
+	end)
+	return editor
+end
+
+local function addRowFrame(page, index, height)
 	local row = CreateFrame("Button", nil, page)
-	row:SetSize(WIDTH - SIDEBAR_WIDTH - PADDING * 2, ROW_HEIGHT)
-	row:SetPoint("TOPLEFT", page, "TOPLEFT", PADDING, -SECTION_HEIGHT - (index - 1) * ROW_HEIGHT)
+	row:SetSize(WIDTH - SIDEBAR_WIDTH - PADDING * 2, height)
+	row:SetPoint("TOPLEFT", page, "TOPLEFT", PADDING, -SECTION_HEIGHT - (index - 1) * height)
 	addColor(row, "BACKGROUND", 0, 0, 0, index % 2 == 1 and 0.1 or 0.2):SetAllPoints(row)
 	local hover = addColor(row, "BORDER", 1, 1, 1, 0.03)
 	hover:SetAllPoints(row)
 	hover:Hide()
-
-	row.option = option
+	row:SetScript("OnEnter", function() hover:Show() end)
+	row:SetScript("OnLeave", function() hover:Hide() end)
 	row.name = addText(row, 14, 1)
 	row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 16, -13)
+	return row
+end
+
+local function addRow(page, option, index)
+	local row = addRowFrame(page, index, ROW_HEIGHT)
+	row.page, row.option, row.paint = page, option, paintRow
 	row.name:SetText(option.name)
-	row.example = addText(row, 12, 0.5)
-	row.example:SetPoint("TOPLEFT", row, "TOPLEFT", 16, -33)
-	row.example:SetText(option.example)
+	row.editor = addEditor(row)
+	row.preview = addText(row, 12, 0.5)
+	row.preview:SetPoint("TOPLEFT", row, "TOPLEFT", 16, -72)
+	row.preview:SetSize(WIDTH - SIDEBAR_WIDTH - PADDING * 2 - 32, 14)
+	row.preview:SetWordWrap(false)
 
 	row.track = row:CreateTexture(nil, "ARTWORK")
 	row.track:SetTexture(TEXTURES .. "track.tga")
@@ -124,16 +170,66 @@ local function addRow(page, option, index)
 	row.knob:SetTexture(TEXTURES .. "knob.tga")
 	row.knob:SetSize(16, 16)
 
-	row:SetScript("OnEnter", function() hover:Show() end)
-	row:SetScript("OnLeave", function() hover:Hide() end)
 	row:SetScript("OnClick", function()
-		ns.settings[option.key] = not isOn(option)
+		ns.settings[option.key] = not ns.IsOn(option)
 		paintRow(row)
 	end)
+	function row.restore()
+		ns.settings[option.key] = true
+		ns.SetCustomMessage(option, option.message)
+		loadMessage(row)
+		paintRow(row)
+	end
+	loadMessage(row)
+	rows[#rows + 1] = row
+end
+
+local CHOICES = {
+	{ name = "Party and raid", hint = "Announce in every group." },
+	{ where = "party", name = "Only in a party", hint = "Stay quiet in raids." },
+	{ where = "raid", name = "Only in a raid", hint = "Stay quiet in parties." },
+}
+
+local function paintChoice(row)
+	local color = accentColor()
+	local picked = ns.settings.where == row.choice.where
+	row.name:SetTextColor(1, 1, 1, picked and 1 or 0.5)
+	row.ring:SetVertexColor(0.27, 0.27, 0.27, 0.9)
+	row.dot:SetVertexColor(color.r, color.g, color.b, 1)
+	row.dot:SetShown(picked)
+end
+
+local function pick(where)
+	ns.settings.where = where
+	for _, row in ipairs(rows) do
+		if row.choice then
+			paintChoice(row)
+		end
+	end
+end
+
+local function addChoice(page, choice, index)
+	local row = addRowFrame(page, index, CHOICE_HEIGHT)
+	row.page, row.choice, row.paint = page, choice, paintChoice
+	row.name:SetText(choice.name)
+	local hint = addText(row, 12, 0.5)
+	hint:SetPoint("TOPLEFT", row, "TOPLEFT", 16, -33)
+	hint:SetText(choice.hint)
+	row.ring = row:CreateTexture(nil, "ARTWORK")
+	row.ring:SetTexture(TEXTURES .. "knob.tga")
+	row.ring:SetSize(20, 20)
+	row.ring:SetPoint("RIGHT", row, "RIGHT", -16, 0)
+	row.dot = row:CreateTexture(nil, "OVERLAY")
+	row.dot:SetTexture(TEXTURES .. "knob.tga")
+	row.dot:SetSize(10, 10)
+	row.dot:SetPoint("CENTER", row.ring, "CENTER", 0, 0)
+	row:SetScript("OnClick", function() pick(choice.where) end)
+	function row.restore() pick(nil) end
 	rows[#rows + 1] = row
 end
 
 local function showPage(index)
+	shownPage = pages[index]
 	for i, page in ipairs(pages) do
 		page:SetShown(i == index)
 		navButtons[i].selected:SetShown(i == index)
@@ -141,25 +237,22 @@ local function showPage(index)
 	end
 end
 
--- One class: its entry in the sidebar and its page of switches.
-local function addClass(group, index)
+-- One entry in the sidebar and the empty page it opens.
+local function addPage(name, heading, index)
 	local page = CreateFrame("Frame", nil, window)
 	page:SetPoint("TOPLEFT", window, "TOPLEFT", SIDEBAR_WIDTH, -HEADER_HEIGHT)
 	page:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", 0, FOOTER_HEIGHT)
 	pages[index] = page
 	local section = addText(page, 12, 0.41)
 	section:SetPoint("BOTTOMLEFT", page, "TOPLEFT", PADDING, -SECTION_HEIGHT + 8)
-	section:SetText(group.class:upper() .. " SPELLS")
-	for i, option in ipairs(group) do
-		addRow(page, option, i)
-	end
+	section:SetText(heading)
 
 	local button = CreateFrame("Button", nil, window)
 	button:SetSize(SIDEBAR_WIDTH - 1, NAV_HEIGHT)
 	button:SetPoint("TOPLEFT", window, "TOPLEFT", 1, -HEADER_HEIGHT - 12 - (index - 1) * NAV_HEIGHT)
 	button.label = addText(button, 14, 1)
 	button.label:SetPoint("LEFT", button, "LEFT", 24, 0)
-	button.label:SetText(group.class)
+	button.label:SetText(name)
 	button.selected = CreateFrame("Frame", nil, button)
 	button.selected:SetAllPoints(button)
 	local glow = button.selected:CreateTexture(nil, "BACKGROUND")
@@ -174,6 +267,32 @@ local function addClass(group, index)
 	end)
 	button:SetScript("OnClick", function() showPage(index) end)
 	navButtons[index] = button
+	return page
+end
+
+local function addPages()
+	local first = addPage("Where to announce", "WHERE TO ANNOUNCE", 1)
+	for i, choice in ipairs(CHOICES) do
+		addChoice(first, choice, i)
+	end
+
+	-- Opens on the player's own class when it has a page.
+	local start = 1
+	local _, playerClass = UnitClass("player")
+	for i, group in ipairs(ns.OPTIONS) do
+		local page = addPage(group.class, group.class:upper() .. " SPELLS", i + 1)
+		for j, option in ipairs(group) do
+			addRow(page, option, j)
+		end
+		if group.class:upper() == playerClass then
+			start = i + 1
+		end
+		local hint = addText(page, 12, 0.41)
+		hint:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", PADDING + 16, 14)
+		hint:SetText((group.class == "Mage" and "{city} is where the portal goes. " or "")
+			.. "{target} is who you cast it on.")
+	end
+	showPage(start)
 end
 
 local function addCloseButton()
@@ -199,13 +318,14 @@ local function addRestoreButton()
 	addBorder(button, 0.3)
 	local label = addText(button, 12, 0.55)
 	label:SetPoint("CENTER", button, "CENTER", 0, 0)
-	label:SetText("Restore defaults")
+	label:SetText("Restore this page")
 	button:SetScript("OnEnter", function() label:SetTextColor(1, 1, 1, 0.8) end)
 	button:SetScript("OnLeave", function() label:SetTextColor(1, 1, 1, 0.55) end)
 	button:SetScript("OnClick", function()
 		for _, row in ipairs(rows) do
-			ns.settings[row.option.key] = true
-			paintRow(row)
+			if row.page == shownPage then
+				row.restore()
+			end
 		end
 	end)
 end
@@ -220,7 +340,7 @@ local function refresh()
 		paint(color)
 	end
 	for _, row in ipairs(rows) do
-		paintRow(row)
+		row.paint(row)
 	end
 end
 
@@ -273,14 +393,11 @@ local function createWindow()
 	title:SetText(ns.TITLE)
 	local description = addText(window, 13, 0.53)
 	description:SetPoint("TOPLEFT", window, "TOPLEFT", SIDEBAR_WIDTH + PADDING + 1, -68)
-	description:SetText("Choose which of your spells your party or raid is told about.")
+	description:SetText("Choose what your group is told about, and write it your way.")
 
 	addCloseButton()
 	addRestoreButton()
-	for i, group in ipairs(ns.OPTIONS) do
-		addClass(group, i)
-	end
-	showPage(1)
+	addPages()
 end
 
 function ns.OpenOptions()
