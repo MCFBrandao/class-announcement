@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Class Announcements
-## Notes: Tells your party or raid about your important spells. First up: mage portals and Polymorph.
+## Notes: Tells your party or raid about your important spells. Portals, Polymorph, summons, Soulstones and resurrections.
 ## Author: MCFBrandao
 ## Version: @project-version@
 ## SavedVariables: ClassAnnouncementsDB

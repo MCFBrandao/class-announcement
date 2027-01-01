@@ -4,6 +4,10 @@ local state, sent, printed
 
 LE_PARTY_CATEGORY_INSTANCE = 2
 function issecretvalue(value) return value == SECRET end
+UNKNOWNOBJECT = "Unknown"
+function UnitClass() return "Magier", "MAGE" end
+local currentTarget
+function UnitName(unit) assert(unit == "target"); return currentTarget end
 function IsInRaid() return state.raid or false end
 function IsInGroup(category)
 	if category == LE_PARTY_CATEGORY_INSTANCE then return state.instance or false end
@@ -49,19 +53,23 @@ ClassAnnouncementsDB = { magePolymorph = false } -- saved in an earlier session
 onEvent("ADDON_LOADED", "ClassAnnouncements")
 assert(optionsPanel and not registered.ADDON_LOADED)
 assert(registered.UNIT_SPELLCAST_SENT == "player" and registered.UNIT_SPELLCAST_SUCCEEDED == "player")
+assert(registered.UNIT_SPELLCAST_START == "player")
 
 local realPrint = print
 local function start(spellID, target, castGUID)
 	onEvent("UNIT_SPELLCAST_SENT", "player", target, castGUID or "Cast-1", spellID)
 end
-local function cast(spellID, group, castGUID)
+local function fire(event, spellID, group, castGUID)
 	state, sent, printed = group, {}, 0
 	print = function() printed = printed + 1 end
-	onEvent("UNIT_SPELLCAST_SUCCEEDED", "player", castGUID or "Cast-1", spellID)
+	onEvent(event, "player", castGUID or "Cast-1", spellID)
 	print = realPrint
 end
+local function begin(...) fire("UNIT_SPELLCAST_START", ...) end
+local function cast(...) fire("UNIT_SPELLCAST_SUCCEEDED", ...) end
 local count = 0
 local function expect(name, message, notices)
+	message = message or nil
 	assert(sent[1] == message and #sent == (message and 1 or 0) and printed == (notices or 0), name)
 	count = count + 1
 end
@@ -93,7 +101,7 @@ expect("portals off, chat blocked", nil)
 start(118, "First")
 cast(118, { party = true })
 expect("portals off leaves polymorph on", "PARTY: Polymorph cast on First!")
-frames.withText("Restore defaults"):Click()
+frames.withText("Restore this page"):Click()
 assert(looksOn(portals) and looksOn(polymorph) and ClassAnnouncementsDB.magePortals == true, "restore defaults")
 
 -- It follows the game's font and EllesmereUI's accent color, also when they change.
@@ -158,5 +166,100 @@ expect("polymorph chat blocked", nil, 1)
 start(10059, "")
 cast(10059, { party = true })
 expect("portal with a start event", "PARTY: Portal to Stormwind is open!")
+
+
+-- Warlock: both are announced when the cast finishes.
+currentTarget = "Thrall"
+start(698, "")
+begin(698, { raid = true })
+expect("the summon waits for its portal", nil)
+currentTarget = "Someone Else"
+cast(698, { raid = true })
+expect("summon", "RAID: Summoning Thrall! Please help click the portal.")
+currentTarget = SECRET
+start(698, "")
+cast(698, { party = true })
+expect("summon, hidden name", "PARTY: Summoning! Please help click the portal.")
+for _, spellID in ipairs({ 20707, 20762, 20763, 20764, 20765 }) do
+	start(spellID, "Thrall")
+	cast(spellID, { raid = true })
+	expect("soulstone " .. spellID, "RAID: Soulstone is on Thrall!")
+end
+cast(20707, { raid = true })
+expect("soulstone without a name", "RAID: Soulstone used!")
+cast(693, { raid = true })
+expect("making a soulstone is not using it", nil)
+
+-- Resurrections are announced once, when the cast starts.
+local unnamed = {
+	Resurrection = { 2006, 2010, 10880, 10881, 20770 }, Redemption = { 7328, 10322, 10324, 20772, 20773 },
+	["Ancestral Spirit"] = { 2008, 20609, 20610, 20776, 20777 }, Revive = { 437138, 1237948, 1237949, 1237950, 1237951 },
+	Rebirth = { 20484, 20739, 20742, 20747, 20748 },
+}
+for spell, ranks in pairs(unnamed) do
+	for _, spellID in ipairs(ranks) do
+		start(spellID, "Jaina")
+		begin(spellID, { party = true })
+		expect(spell .. spellID, "PARTY: " .. (spell == "Rebirth" and "Rebirth on" or "Resurrecting") .. " Jaina!")
+		cast(spellID, { party = true })
+		expect(spell .. " is not announced twice", nil)
+	end
+	start(ranks[1], "Unknown")
+	begin(ranks[1], { party = true })
+	expect(spell .. " without a name", "PARTY: Casting " .. spell .. "!")
+end
+
+-- The player's own messages.
+local polymorphRow, portalRow = polymorph, portals
+local function polymorphOn(target)
+	start(118, target)
+	cast(118, { party = true })
+end
+polymorphRow.editor:Type("Sheep: {target} 100% {Target} {city} ||")
+assert(ClassAnnouncementsDB.messages.magePolymorph, "saves while typing")
+assert(polymorphRow.preview.text == "Your group sees: Sheep: Defias Pillager 100% Defias Pillager {city} ||", "preview")
+polymorphOn("50%1 Off")
+expect("own message", "PARTY: Sheep: 50%1 Off 100% 50%1 Off {city} ||")
+polymorphOn(SECRET)
+expect("own message, hidden name", "PARTY: Sheep: my target 100% my target {city} ||")
+portalRow.editor:Type("{city}, all aboard")
+cast(11417, { party = true })
+expect("own portal message", "PARTY: Orgrimmar, all aboard")
+polymorphRow.editor:Type("  ")
+polymorphOn("First")
+expect("an empty message is the original", "PARTY: Polymorph cast on First!")
+polymorphRow.editor:Enter()
+assert(polymorphRow.editor.text == "Polymorph cast on {target}!", "the emptied box shows the original")
+polymorphRow.editor:Type(("\195\169"):rep(95) .. "{target}")
+polymorphOn(("\195\169"):rep(60))
+assert(#sent[1] == #"PARTY: " + 254 and sent[1]:sub(-2) == "\195\169", "a long message is cut between letters")
+
+-- Where to announce.
+local pages = { party = "Only in a party", raid = "Only in a raid" }
+local function expectWhere(name, party, raid)
+	local message = ": Orgrimmar, all aboard"
+	cast(11417, { party = true })
+	expect(name .. ", in a party", party and "PARTY" .. message)
+	cast(11417, { raid = true })
+	expect(name .. ", in a raid", raid and "RAID" .. message)
+	cast(11417, { instance = true })
+	expect(name .. ", in an instance party", party and "INSTANCE_CHAT" .. message)
+	cast(11417, { instance = true, raid = true })
+	expect(name .. ", in an instance raid", raid and "INSTANCE_CHAT" .. message)
+end
+expectWhere("no choice yet", true, true)
+frames.withText(pages.party):Click()
+assert(ClassAnnouncementsDB.where == "party")
+expectWhere("party", true, false)
+frames.withText(pages.raid):Click()
+expectWhere("raid", false, true)
+frames.withText("Restore this page"):Click()
+assert(ClassAnnouncementsDB.where == "raid" and not ClassAnnouncementsDB.messages.magePortals, "restores only the open page")
+assert(portalRow.editor.text == "Portal to {city} is open!")
+portalRow.editor:Type("{city}, all aboard")
+frames.withText("Where to announce"):Click()
+frames.withText("Restore this page"):Click()
+assert(ClassAnnouncementsDB.messages.magePortals, "other pages keep their messages")
+expectWhere("restored", true, true)
 
 print(count .. " checks passed")
