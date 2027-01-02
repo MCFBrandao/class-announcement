@@ -1,3 +1,7 @@
+## 1.5.0
+
+- New for Mages: when you cast Counterspell, your group is told who it was cast on. It has its own switch and message in the options window, which is a little taller to make room. If the game hides the name, the message is just "Counterspell cast!".
+
 ## 1.4.0
 
 - New for Warlocks: your group is told who you are summoning, with a request to click the portal, and who has your Soulstone.

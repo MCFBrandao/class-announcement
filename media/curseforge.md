@@ -1,7 +1,7 @@
 # CurseForge listing
 
 - **Name:** Class Announcements
-- **Summary:** Tells your party or raid about the important spells you cast. Portals, Polymorph, summons, Soulstones and resurrections, in your own words.
+- **Summary:** Tells your party or raid about the important spells you cast. Portals, Polymorph, Counterspell, summons, Soulstones and resurrections, in your own words.
 - **Class:** Addons
 - **Main category:** Chat & Communication (was Mage until 1.4.0)
 - **License:** GNU General Public License version 3 (GPLv3)
@@ -17,6 +17,8 @@ When you cast one of these spells, it posts one line in chat:
 
 **Polymorph cast on Defias Pillager!**
 
+**Counterspell cast on Defias Pillager!**
+
 **Summoning Jaina! Please help click the portal.**
 
 **Resurrecting Jaina!**
@@ -29,13 +31,15 @@ It posts to raid chat in a raid, party chat in a party, and instance chat in a g
 
 - Mage: portals to Stormwind, Ironforge, Darnassus, Orgrimmar, Undercity and Thunder Bluff
 - Mage: Polymorph and its target, for every rank plus Cow, Pig and Turtle
+- Mage: Counterspell and its target
 - Warlock: Ritual of Summoning and Soulstones, with the target
 - Priest, Paladin, Shaman and Druid: resurrections (Resurrection, Redemption, Ancestral Spirit, Revive and Rebirth), with the target
 
 **Good to know**
 
 - Whoever casts the spell needs the addon. The game hides which spell another player cast, so the addon can only announce your own.
-- When the game hides an enemy's name from addons, the message is just "Polymorph cast!".
+- When the game hides an enemy's name from addons, the message is just "Polymorph cast!" or "Counterspell cast!".
 - Resurrections are announced when the cast starts, so that two healers don't pick the same person. If you are interrupted and start again, it is announced again.
 - Polymorph is announced when the cast finishes, even if the target resists it. The game doesn't tell addons about resists.
+- Counterspell is announced when you cast it, whether or not it interrupted a spell.
 - The game sometimes stops addons from posting in chat, such as during boss fights. The addon then tells only you that your group did not see the message.
