@@ -28,6 +28,11 @@ ns.OPTIONS = {
 			message = "Polymorph cast on {target}!", unnamed = "Polymorph cast!", sample = { target = "Defias Pillager" },
 			spells = { 118, 12824, 12825, 12826, 28270, 28271, 28272 }, -- Ranks 1 to 4, Cow, Turtle, Pig
 		},
+		{
+			key = "mageCounterspell", name = "Counterspell",
+			message = "Counterspell cast on {target}!", unnamed = "Counterspell cast!", sample = { target = "Defias Pillager" },
+			spells = { 2139 },
+		},
 	},
 	{
 		class = "Warlock",

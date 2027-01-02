@@ -6,6 +6,8 @@ A small World of Warcraft: Forever addon that tells your party or raid about the
 >
 > Polymorph cast on Defias Pillager!
 >
+> Counterspell cast on Defias Pillager!
+>
 > Summoning Jaina! Please help click the portal.
 >
 > Resurrecting Jaina!
@@ -20,21 +22,22 @@ In your own messages, `{target}` becomes the name of who you cast the spell on a
 
 | Class | Spells |
 | --- | --- |
-| Mage | Portals to Stormwind, Ironforge, Darnassus, Orgrimmar, Undercity and Thunder Bluff; Polymorph (every rank, plus Cow, Pig and Turtle) and its target |
+| Mage | Portals to Stormwind, Ironforge, Darnassus, Orgrimmar, Undercity and Thunder Bluff; Polymorph (every rank, plus Cow, Pig and Turtle) and Counterspell, with the target |
 | Warlock | Ritual of Summoning and using a Soulstone (every kind), with the target |
 | Priest | Resurrection and its target |
 | Paladin | Redemption and its target |
 | Shaman | Ancestral Spirit and its target |
 | Druid | Revive and Rebirth, with the target |
 
-To add a spell, add it to `ns.OPTIONS` at the top of `ClassAnnouncements.lua`. It then appears in the options window (`Options.lua`) by itself. A page has room for two spells.
+To add a spell, add it to `ns.OPTIONS` at the top of `ClassAnnouncements.lua`. It then appears in the options window (`Options.lua`) by itself. A page has room for three spells.
 
 ## Limits set by the game
 
 - Whoever casts the spell needs the addon. WoW Forever hides from addons which spell another player cast, so it can only announce your own.
-- When the game hides an enemy's name from addons, the message is just "Polymorph cast!". In a message you wrote yourself, `{target}` becomes "my target".
+- When the game hides an enemy's name from addons, the message is just "Polymorph cast!" or "Counterspell cast!". In a message you wrote yourself, `{target}` becomes "my target".
 - Resurrections are announced when the cast starts, so that two healers don't pick the same person. If you are interrupted and start again, it is announced again.
 - Polymorph is announced when the cast finishes, even if the target resists it. The game doesn't tell addons about resists.
+- Counterspell is announced when you cast it, whether or not it interrupted a spell.
 - The game sometimes stops addons from posting in chat, such as during boss fights. The addon then tells only you that your group did not see the message.
 
 ## Releasing a new version
